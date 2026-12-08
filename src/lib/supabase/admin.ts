@@ -1,5 +1,4 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/types";
 import { getSupabaseConfig } from "./config";
 
 export function createAdminClient() {
@@ -12,7 +11,7 @@ export function createAdminClient() {
     );
   }
 
-  return createClient<Database>(config.url, serviceKey, {
+  return createClient(config.url, serviceKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

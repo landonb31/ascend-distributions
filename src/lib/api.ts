@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import type { Database } from "@/types";
 
-type Supabase = SupabaseClient<Database>;
+type Supabase = SupabaseClient;
 
 export function apiError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });

@@ -1,36 +1,45 @@
 #!/usr/bin/env node
+/**
+ * Apply all SQL migrations in order.
+ * Prefer `npm run setup:migration -- <file>` for controlled ASCEND activation.
+ * Refuses to run unless the connection gate passes.
+ */
 
 import fs from "fs";
 import path from "path";
 import pg from "pg";
+import {
+  assertSameProjectOrThrow,
+  getDatabaseConnectionString,
+  inspectSupabaseConnection,
+  loadEnvFile,
+} from "./lib/supabase-env.mjs";
 
 const ROOT = process.cwd();
 const ENV_PATH = path.join(ROOT, ".env.local");
 const MIGRATIONS_DIR = path.join(ROOT, "supabase", "migrations");
 
-function loadEnvFile(filePath) {
-  if (!fs.existsSync(filePath)) return;
-
-  for (const line of fs.readFileSync(filePath, "utf8").split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const index = trimmed.indexOf("=");
-    if (index === -1) continue;
-    const key = trimmed.slice(0, index).trim();
-    const value = trimmed.slice(index + 1).trim();
-    if (!process.env[key]) {
-      process.env[key] = value;
-    }
-  }
-}
-
 async function main() {
   loadEnvFile(ENV_PATH);
 
-  const connectionString = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+  const connectionString = getDatabaseConnectionString();
   if (!connectionString) {
     console.error("Missing DATABASE_URL or SUPABASE_DB_URL in .env.local");
-    console.error("Get it from Supabase Dashboard → Project Settings → Database → Connection string (URI)");
+    console.error(
+      "Get it from Supabase Dashboard → Project Settings → Database → Connection string (URI)"
+    );
+    process.exit(1);
+  }
+
+  const report = await inspectSupabaseConnection();
+  try {
+    assertSameProjectOrThrow(report);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  if (!report.readyForMigrations) {
+    console.error("Connection gate failed. Run: npm run setup:check-supabase");
     process.exit(1);
   }
 
@@ -39,7 +48,11 @@ async function main() {
     .filter((file) => file.endsWith(".sql"))
     .sort();
 
-  const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: false } });
+  console.log(`Target project ref: ${report.apiRef}`);
+  const client = new pg.Client({
+    connectionString,
+    ssl: { rejectUnauthorized: false },
+  });
   await client.connect();
 
   try {

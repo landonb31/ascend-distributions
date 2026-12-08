@@ -1,7 +1,5 @@
 import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import type { Database } from "@/types";
 import { getSupabaseConfig } from "./config";
 
 export async function createClient() {
@@ -30,9 +28,9 @@ export async function createClient() {
     },
   };
 
-  return createServerClient<Database>(config.url, config.anonKey, {
+  return createServerClient(config.url, config.anonKey, {
     cookies: cookieMethods,
-  }) as unknown as SupabaseClient<Database>;
+  });
 }
 
 export async function createServiceClient() {
@@ -62,9 +60,9 @@ export async function createServiceClient() {
     },
   };
 
-  return createServerClient<Database>(config.url, serviceKey, {
+  return createServerClient(config.url, serviceKey, {
     cookies: cookieMethods,
-  }) as unknown as SupabaseClient<Database>;
+  });
 }
 
 export { isSupabaseConfigured } from "./config";

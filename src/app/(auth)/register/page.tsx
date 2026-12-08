@@ -10,16 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { registerSchema, type RegisterInput } from "@/lib/validations";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
-import { APP_NAME } from "@/lib/constants";
+import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -28,11 +21,9 @@ export default function RegisterPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { role: "artist" },
   });
 
   async function onSubmit(data: RegisterInput) {
@@ -60,20 +51,17 @@ export default function RegisterPage() {
       <Card glass className="w-full max-w-md">
         <CardHeader className="text-center">
           <Logo size={48} className="mx-auto mb-4" />
-          <CardTitle>Create your account</CardTitle>
-          <CardDescription>Start distributing your music with {APP_NAME}</CardDescription>
+          <CardTitle>Create your ASCEND account</CardTitle>
+          <CardDescription>{APP_TAGLINE}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="displayName">Display Name</Label>
+              <Label htmlFor="displayName">Full name</Label>
               <Input id="displayName" placeholder="Your name" {...register("displayName")} />
-              {errors.displayName && <p className="text-xs text-red-400">{errors.displayName.message}</p>}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="artistName">Artist Name</Label>
-              <Input id="artistName" placeholder="Your artist name" {...register("artistName")} />
-              {errors.artistName && <p className="text-xs text-red-400">{errors.artistName.message}</p>}
+              {errors.displayName && (
+                <p className="text-xs text-red-400">{errors.displayName.message}</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
@@ -81,40 +69,26 @@ export default function RegisterPage() {
               {errors.email && <p className="text-xs text-red-400">{errors.email.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label>Account Type</Label>
-              <Select defaultValue="artist" onValueChange={(v) => setValue("role", v as "artist" | "label")}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="artist">Artist</SelectItem>
-                  <SelectItem value="label">Label</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" placeholder="••••••••" {...register("password")} />
+              <Input id="password" type="password" {...register("password")} />
               {errors.password && <p className="text-xs text-red-400">{errors.password.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
-              <Input id="confirmPassword" type="password" placeholder="••••••••" {...register("confirmPassword")} />
-              {errors.confirmPassword && <p className="text-xs text-red-400">{errors.confirmPassword.message}</p>}
+              <Label htmlFor="confirmPassword">Confirm password</Label>
+              <Input id="confirmPassword" type="password" {...register("confirmPassword")} />
+              {errors.confirmPassword && (
+                <p className="text-xs text-red-400">{errors.confirmPassword.message}</p>
+              )}
             </div>
-            {error && (
-              <div className="rounded-lg bg-red-400/10 border border-red-400/20 p-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "Creating account..." : "Create Account"}
+            {error && <p className="text-sm text-red-400">{error}</p>}
+            <Button type="submit" className="w-full bg-sky-600 hover:bg-sky-500" disabled={isSubmitting}>
+              {isSubmitting ? "Creating account…" : `Join ${APP_NAME}`}
             </Button>
           </form>
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Already have an account?{" "}
-            <Link href="/login" className="text-ascend-purple hover:underline font-medium">
-              Sign In
+            <Link href="/login" className="text-sky-400 hover:underline font-medium">
+              Sign in
             </Link>
           </p>
         </CardContent>

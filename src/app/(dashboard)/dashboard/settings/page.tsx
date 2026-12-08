@@ -1,4 +1,4 @@
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import { SettingsPanel } from "@/components/dashboard/settings-panel";
 import { SettingsCheckoutNotice } from "@/components/dashboard/settings-checkout-notice";
 

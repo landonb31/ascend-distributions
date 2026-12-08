@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ascend/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileForm } from "@/components/dashboard/profile-form";
 
@@ -18,14 +19,11 @@ export default async function ProfilePage() {
     .single();
 
   return (
-    <div className="space-y-8 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Profile</h1>
-        <p className="text-muted-foreground mt-1">
-          Customize your public artist profile and social links.
-        </p>
-      </div>
-
+    <div className="space-y-8">
+      <PageHeader
+        title="Profile"
+        description="Manage how your name appears across ASCEND."
+      />
       <ProfileForm profile={profile} userId={user.id} email={user.email || ""} />
     </div>
   );

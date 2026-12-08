@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Check, CreditCard, ExternalLink, Loader2 } from "lucide-react";
 import { CheckoutButton } from "@/components/billing/checkout-button";
 import { Button } from "@/components/ui/button";
@@ -68,8 +67,8 @@ export function SettingsPanel({ subscription }: SettingsPanelProps) {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-2xl font-bold">{planDetails.name}</p>
-              <p className="text-sm text-ascend-purple font-medium mt-1">
-                {planDetails.royaltySplit} Royalty Split
+              <p className="text-sm text-sky-400 font-medium mt-1">
+                {planDetails.description}
               </p>
               {subscription?.cancel_at_period_end && (
                 <p className="text-xs text-yellow-400 mt-2">
@@ -123,7 +122,8 @@ export function SettingsPanel({ subscription }: SettingsPanelProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {(Object.entries(PLANS) as [SubscriptionPlan, typeof PLANS.free][]).map(([id, plan]) => {
+        {(["free", "standard", "pro"] as SubscriptionPlan[]).map((id) => {
+          const plan = PLANS[id];
           const isCurrent = id === currentPlan;
           const isPopular = id === "standard";
           const displayPrice =
@@ -156,16 +156,18 @@ export function SettingsPanel({ subscription }: SettingsPanelProps) {
                   )}
                 </div>
                 <CardDescription>
-                  <span className="text-3xl font-bold text-foreground">${displayPrice}</span>
-                  {displayPrice > 0 && (
+                  <span className="text-3xl font-bold text-foreground">
+                    {displayPrice === null || displayPrice === undefined
+                      ? "Configurable"
+                      : `$${displayPrice}`}
+                  </span>
+                  {typeof displayPrice === "number" && displayPrice > 0 && (
                     <span className="text-muted-foreground">
                       {billingInterval === "monthly" ? "/month" : "/year"}
                     </span>
                   )}
                 </CardDescription>
-                <p className="text-sm font-medium text-ascend-purple mt-2">
-                  {plan.royaltySplit} Royalty Split
-                </p>
+                <p className="text-sm font-medium text-sky-400 mt-2">{plan.description}</p>
               </CardHeader>
               <CardContent className="flex-1 flex flex-col">
                 <ul className="space-y-2 flex-1 mb-6">

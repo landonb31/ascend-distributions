@@ -1,13 +1,21 @@
 import Stripe from "stripe";
 import { getPlanFromPriceId, getStripePriceId, PLANS } from "./plans";
+import { getStripeMode, getStripeSecretKey } from "./config";
 
 let stripeClient: Stripe | null = null;
 
 export function getStripe(): Stripe {
   if (!stripeClient) {
-    const key = process.env.STRIPE_SECRET_KEY;
+    const key = getStripeSecretKey();
     if (!key) {
-      throw new Error("STRIPE_SECRET_KEY is not configured");
+      throw new Error(
+        getStripeMode() === "unconfigured" && process.env.STRIPE_USE_TEST_MODE === "true"
+          ? "Stripe test mode is enabled but STRIPE_SECRET_KEY_TEST is not configured"
+          : "STRIPE_SECRET_KEY is not configured"
+      );
+    }
+    if (process.env.STRIPE_USE_TEST_MODE === "true" && !key.startsWith("sk_test_")) {
+      throw new Error("STRIPE_USE_TEST_MODE requires a sk_test_ secret key");
     }
     stripeClient = new Stripe(key, { typescript: true });
   }
@@ -15,7 +23,14 @@ export function getStripe(): Stripe {
 }
 
 export { PLANS, getPlanFromPriceId, getStripePriceId };
-export { isStripeConfigured, getStripePublishableKey } from "./config";
+export {
+  isStripeConfigured,
+  getStripePublishableKey,
+  getStripeWebhookSecret,
+  getStripeMode,
+  isStripeTestModeRequested,
+  getStripeTestModeStatus,
+} from "./config";
 
 export async function getOrCreateStripeCustomer(
   userId: string,

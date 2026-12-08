@@ -11,39 +11,40 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({ displayName }: DashboardHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-white/10 bg-black/40 px-6 backdrop-blur-xl lg:flex lg:px-8">
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wider text-ascend-purple">
-          Artist Portal
+    <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-white/[0.08] bg-zinc-950/80 px-4 backdrop-blur-xl md:px-6 lg:flex lg:px-8">
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-sky-400/90">
+          Command Center
         </p>
-        <h2 className="text-sm font-semibold">
-          Hey, <span className="gradient-text">{displayName}</span>
+        <h2 className="truncate text-sm font-semibold text-zinc-100">
+          Hey, <span className="text-sky-300">{displayName}</span>
         </h2>
       </div>
 
-      <div className="mx-8 flex max-w-md flex-1 items-center">
+      <div className="mx-4 hidden max-w-md flex-1 items-center xl:flex">
         <div className="relative w-full">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
           <Input
-            placeholder="Search releases..."
-            className="border-white/10 bg-white/[0.03] pl-9"
+            placeholder="Search businesses, agents, transactions…"
+            className="border-white/10 bg-white/[0.03] pl-9 text-zinc-200"
           />
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground"
+          className="text-zinc-400 hover:text-zinc-100"
           aria-label="Notifications"
         >
           <Bell className="h-4 w-4" />
         </Button>
-        <Button asChild className="shadow-lg shadow-purple-500/20">
-          <Link href="/dashboard/upload">
+        <Button asChild className="bg-sky-600 hover:bg-sky-500">
+          <Link href="/dashboard/transactions">
             <Plus className="mr-1 h-4 w-4" />
-            New Release
+            <span className="hidden sm:inline">Add transaction</span>
+            <span className="sm:hidden">Add</span>
           </Link>
         </Button>
       </div>

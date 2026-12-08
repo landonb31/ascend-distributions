@@ -1,7 +1,9 @@
--- Ascend Distributions: run this entire file in Supabase SQL Editor
--- https://supabase.com/dashboard/project/xmlkztmaiiuqbfksunwb/sql/new
+-- ASCEND: optional legacy combined schema for the Supabase SQL Editor.
+-- Prefer ordered migrations in supabase/migrations/ (006, 007, …).
+-- Open SQL Editor from: https://supabase.com/dashboard/project/_/sql/new
+-- (select the intended live project first; do not hardcode a project ref here)
 
--- Ascend Distributions — Complete Database Schema
+-- ASCEND — Complete Database Schema
 -- Ascend Systems LLC
 
 -- Enable extensions

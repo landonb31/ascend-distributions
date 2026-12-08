@@ -2,7 +2,7 @@
   "name": "ascend-distributions",
   "version": "1.0.0",
   "private": true,
-  "description": "Ascend Distributions — Music distribution platform by Ascend Systems LLC",
+  "description": "ASCEND — Business command center by ASCEND Systems LLC",
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
@@ -11,8 +11,14 @@
     "typecheck": "tsc --noEmit",
     "setup:stripe": "node scripts/setup-stripe.mjs",
     "setup:db": "node scripts/run-migrations.mjs",
+    "setup:migration": "node scripts/apply-migration.mjs",
+    "setup:check-supabase": "node scripts/check-supabase-connection.mjs",
+    "setup:demo": "node scripts/seed-demo-ascend.mjs",
     "setup:bootstrap": "node scripts/bootstrap-users.mjs",
-    "setup": "node scripts/setup-all.mjs"
+    "setup:promote-admin": "node scripts/promote-platform-admin.mjs",
+    "setup": "node scripts/setup-all.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
@@ -43,9 +49,11 @@
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.469.0",
     "next": "^15.1.3",
+    "plaid": "^52.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hook-form": "^7.54.2",
+    "react-plaid-link": "^5.0.0",
     "recharts": "^2.15.0",
     "resend": "^4.0.1",
     "stripe": "^17.5.0",
@@ -63,6 +71,7 @@
     "pg": "^8.21.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.7"
   }
 }

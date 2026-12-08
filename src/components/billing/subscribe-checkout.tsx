@@ -21,7 +21,7 @@ type SubscribeResponse = {
     name: string;
     amount: number;
     interval: "monthly" | "yearly";
-    royaltySplit: string;
+    description?: string;
     recurringLabel?: string;
   };
 };

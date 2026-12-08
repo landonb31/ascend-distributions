@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import Stripe from "stripe";
-import { getStripe, getPlanFromPriceId } from "@/lib/stripe";
+import { getStripe, getPlanFromPriceId, getStripeWebhookSecret } from "@/lib/stripe";
 import { createServiceClient } from "@/lib/supabase/server";
+import { logPlatformEvent } from "@/lib/ops/events";
 import type { Subscription, SubscriptionPlan, SubscriptionStatus } from "@/types";
 
 export const runtime = "nodejs";
@@ -76,6 +77,51 @@ async function updateSubscription(
   }
 }
 
+function unixToIso(seconds: number | null | undefined): string | null {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return null;
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
+/** Stripe API versions may put period fields on the subscription or its items. */
+function resolveSubscriptionPeriod(subscription: Stripe.Subscription) {
+  const item = subscription.items?.data?.[0] as
+    | (Stripe.SubscriptionItem & {
+        current_period_start?: number;
+        current_period_end?: number;
+      })
+    | undefined;
+
+  const start =
+    subscription.current_period_start ?? item?.current_period_start ?? null;
+  const end = subscription.current_period_end ?? item?.current_period_end ?? null;
+
+  return {
+    currentPeriodStart: unixToIso(start),
+    currentPeriodEnd: unixToIso(end),
+  };
+}
+
+function resolveInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  if (typeof invoice.subscription === "string") return invoice.subscription;
+  if (invoice.subscription && typeof invoice.subscription === "object") {
+    return invoice.subscription.id;
+  }
+
+  const parent = (invoice as Stripe.Invoice & {
+    parent?: {
+      type?: string;
+      subscription_details?: { subscription?: string | { id?: string } | null };
+    } | null;
+  }).parent;
+
+  const nested = parent?.subscription_details?.subscription;
+  if (typeof nested === "string") return nested;
+  if (nested && typeof nested === "object" && nested.id) return nested.id;
+  return null;
+}
+
 async function syncSubscriptionFromStripe(
   userId: string,
   subscription: Stripe.Subscription,
@@ -83,15 +129,19 @@ async function syncSubscriptionFromStripe(
 ) {
   const priceId = subscription.items.data[0]?.price.id;
   const plan = priceId ? getPlanFromPriceId(priceId) : "free";
+  const period = resolveSubscriptionPeriod(subscription);
+  const customerId =
+    stripeCustomerId ||
+    (typeof subscription.customer === "string" ? subscription.customer : undefined);
 
   await updateSubscription(userId, {
     plan,
     status: mapStripeStatus(subscription.status),
-    ...(stripeCustomerId ? { stripeCustomerId } : {}),
+    ...(customerId ? { stripeCustomerId: customerId } : {}),
     stripeSubscriptionId: subscription.id,
     stripePriceId: priceId,
-    currentPeriodStart: new Date(subscription.current_period_start * 1000).toISOString(),
-    currentPeriodEnd: new Date(subscription.current_period_end * 1000).toISOString(),
+    currentPeriodStart: period.currentPeriodStart,
+    currentPeriodEnd: period.currentPeriodEnd,
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
   });
 }
@@ -108,17 +158,67 @@ export async function POST(request: Request) {
   let event: Stripe.Event;
 
   try {
+    const webhookSecret = getStripeWebhookSecret();
+    if (!webhookSecret) {
+      return new Response("Stripe webhook secret is not configured", { status: 503 });
+    }
+
     event = getStripe().webhooks.constructEvent(
       body,
       signature,
-      process.env.STRIPE_WEBHOOK_SECRET!
+      webhookSecret
     );
   } catch (err) {
     console.error("Webhook signature verification failed:", err);
+    await logPlatformEvent({
+      category: "webhook",
+      severity: "error",
+      source: "stripe.webhook",
+      message: "Stripe webhook signature verification failed",
+      metadata: {
+        reason: err instanceof Error ? err.message.slice(0, 120) : "invalid_signature",
+      },
+    });
     return new Response("Invalid signature", { status: 400 });
   }
 
+  let claimedEventId: string | null = null;
+
   try {
+    const supabase = await createServiceClient();
+
+    // Idempotency: claim this Stripe event id before side effects.
+    // Duplicate deliveries (retries) return 200 without re-applying mutations.
+    const { error: claimError } = await supabase.from("stripe_webhook_events").insert({
+      id: event.id,
+      event_type: event.type,
+      livemode: Boolean(event.livemode),
+    });
+
+    if (claimError) {
+      const duplicate =
+        claimError.code === "23505" ||
+        /duplicate|unique/i.test(claimError.message || "");
+      if (duplicate) {
+        return new Response(JSON.stringify({ received: true, duplicate: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      // Table missing in older environments — log and continue (fail-open for processing,
+      // fail-closed once migration 011 is applied in production).
+      console.error("Webhook idempotency claim failed:", claimError.message);
+      await logPlatformEvent({
+        category: "webhook",
+        severity: "warning",
+        source: "stripe.webhook",
+        message: "Webhook idempotency table unavailable; processing without dedupe",
+        metadata: { reason: claimError.message.slice(0, 120) },
+      });
+    } else {
+      claimedEventId = event.id;
+    }
+
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
@@ -145,10 +245,7 @@ export async function POST(request: Request) {
 
       case "invoice.paid": {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscriptionId =
-          typeof invoice.subscription === "string"
-            ? invoice.subscription
-            : invoice.subscription?.id;
+        const subscriptionId = resolveInvoiceSubscriptionId(invoice);
 
         if (!subscriptionId) break;
 
@@ -174,7 +271,9 @@ export async function POST(request: Request) {
 
         if (!userId) break;
 
-        await syncSubscriptionFromStripe(userId, subscription);
+        // Re-fetch so period fields are complete across Stripe API versions.
+        const full = await getStripe().subscriptions.retrieve(subscription.id);
+        await syncSubscriptionFromStripe(userId, full);
         break;
       }
 
@@ -200,10 +299,7 @@ export async function POST(request: Request) {
 
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscriptionId =
-          typeof invoice.subscription === "string"
-            ? invoice.subscription
-            : invoice.subscription?.id;
+        const subscriptionId = resolveInvoiceSubscriptionId(invoice);
 
         if (!subscriptionId) break;
 
@@ -216,6 +312,14 @@ export async function POST(request: Request) {
 
         await updateSubscription(userId, {
           status: "past_due",
+        });
+        await logPlatformEvent({
+          category: "billing",
+          severity: "warning",
+          source: "stripe.webhook",
+          message: "Subscription payment failed",
+          userId,
+          metadata: { eventType: event.type },
         });
         break;
       }
@@ -230,6 +334,24 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Webhook handler error:", error);
+    // Release claim so Stripe retries can re-process after a transient failure.
+    if (claimedEventId) {
+      try {
+        const supabase = await createServiceClient();
+        await supabase.from("stripe_webhook_events").delete().eq("id", claimedEventId);
+      } catch (releaseError) {
+        console.error("Failed to release webhook idempotency claim:", releaseError);
+      }
+    }
+    await logPlatformEvent({
+      category: "webhook",
+      severity: "critical",
+      source: "stripe.webhook",
+      message: "Stripe webhook handler failed",
+      metadata: {
+        reason: error instanceof Error ? error.message.slice(0, 120) : "handler_error",
+      },
+    });
     return new Response("Webhook handler failed", { status: 500 });
   }
 }

@@ -1,19 +1,41 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types";
 import { sendVerificationCodeEmail } from "@/lib/email";
 import { formatVerificationCode, generateVerificationCode } from "@/lib/verification-code";
 
-type AdminClient = SupabaseClient<Database>;
+type AdminClient = SupabaseClient;
 
 const CODE_TTL_MS = 60 * 60 * 1000;
 
 export async function findUserByEmail(admin: AdminClient, email: string) {
-  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (error) {
-    throw error;
+  const target = email.toLowerCase();
+
+  // Prefer indexed public.users lookup when the row exists.
+  const { data: row } = await admin
+    .from("users")
+    .select("id, email")
+    .ilike("email", target)
+    .maybeSingle();
+
+  if (row?.id) {
+    const { data, error } = await admin.auth.admin.getUserById(row.id);
+    if (error) throw error;
+    return data.user;
   }
 
-  return data.users.find((user) => user.email?.toLowerCase() === email.toLowerCase());
+  // Fallback: paginate Auth Admin (avoids hard 1000-user ceiling).
+  let page = 1;
+  const perPage = 200;
+  while (page <= 50) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const users = data.users || [];
+    const match = users.find((user) => user.email?.toLowerCase() === target);
+    if (match) return match;
+    if (users.length < perPage) return undefined;
+    page += 1;
+  }
+
+  return undefined;
 }
 
 export async function issueSignupVerificationCode(
@@ -22,8 +44,6 @@ export async function issueSignupVerificationCode(
   email: string,
   profile: {
     displayName: string;
-    artistName: string;
-    role: string;
     password?: string;
   },
   previousCode?: string | null
@@ -36,8 +56,6 @@ export async function issueSignupVerificationCode(
   } = {
     user_metadata: {
       display_name: profile.displayName,
-      artist_name: profile.artistName,
-      role: profile.role,
       signup_code: verificationCode,
       signup_code_expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
       signup_code_issued_at: new Date().toISOString(),

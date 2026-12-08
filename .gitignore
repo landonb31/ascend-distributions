@@ -31,6 +31,7 @@ yarn-error.log*
 # env files
 .env
 .env*.local
+.e2e-last-user.json
 
 # vercel
 .vercel

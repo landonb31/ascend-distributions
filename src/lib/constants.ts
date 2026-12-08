@@ -1,9 +1,10 @@
-import { ACCEPTED_AUDIO_LABEL } from "@/lib/utils";
-
-export const APP_NAME = "Ascend Distributions";
-export const COMPANY_NAME = "Ascend Systems LLC";
+export const APP_NAME = "ASCEND";
+export const COMPANY_NAME = "ASCEND Systems LLC";
+export const COMPANY_URL = "https://ascendsystemsllc.com";
+export const APP_URL = "https://ascenddistributions.com";
+export const APP_TAGLINE = "Everything you operate. One place to manage it.";
 export const APP_DESCRIPTION =
-  "Upload once. Release everywhere. Keep more of your royalties.";
+  "ASCEND is the business command center for entrepreneurs, founders, and operators — finances, businesses, AI agents, and integrations in one dashboard.";
 
 export const NAV_LINKS = [
   { href: "/features", label: "Features" },
@@ -12,190 +13,181 @@ export const NAV_LINKS = [
   { href: "/contact", label: "Contact" },
 ] as const;
 
-export const DASHBOARD_NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
-  { href: "/dashboard/releases", label: "My Releases", icon: "Disc3" },
-  { href: "/dashboard/upload", label: "Upload Music", icon: "Upload" },
-  { href: "/dashboard/analytics", label: "Analytics", icon: "BarChart3" },
-  { href: "/dashboard/royalties", label: "Royalties", icon: "DollarSign" },
-  { href: "/dashboard/payouts", label: "Payouts", icon: "Wallet" },
-  { href: "/dashboard/profile", label: "Profile", icon: "User" },
-  { href: "/dashboard/settings", label: "Settings", icon: "Settings" },
-] as const;
+export type NavSection = {
+  title: string;
+  items: { href: string; label: string; icon: string }[];
+};
+
+export const DASHBOARD_NAV_SECTIONS: NavSection[] = [
+  {
+    title: "Overview",
+    items: [{ href: "/dashboard", label: "Command Center", icon: "LayoutDashboard" }],
+  },
+  {
+    title: "Management",
+    items: [
+      { href: "/dashboard/businesses", label: "Businesses", icon: "Building2" },
+      { href: "/dashboard/agents", label: "AI Agents", icon: "Bot" },
+      { href: "/dashboard/software", label: "Software & Apps", icon: "AppWindow" },
+      { href: "/dashboard/integrations", label: "Integrations", icon: "Plug" },
+    ],
+  },
+  {
+    title: "Financials",
+    items: [
+      { href: "/dashboard/transactions", label: "Transactions", icon: "ArrowLeftRight" },
+      { href: "/dashboard/revenue", label: "Revenue", icon: "TrendingUp" },
+      { href: "/dashboard/expenses", label: "Expenses", icon: "TrendingDown" },
+      { href: "/dashboard/profit-loss", label: "Profit & Loss", icon: "PieChart" },
+      { href: "/dashboard/reports", label: "Reports", icon: "FileText" },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { href: "/dashboard/team", label: "Team Members", icon: "Users" },
+      { href: "/dashboard/organization", label: "Organization", icon: "Building2" },
+      { href: "/dashboard/profile", label: "Profile", icon: "Users" },
+      { href: "/dashboard/subscription", label: "Subscription", icon: "CreditCard" },
+      { href: "/dashboard/settings", label: "Settings", icon: "Settings" },
+      { href: "/dashboard/security", label: "Security", icon: "Shield" },
+    ],
+  },
+];
+
+/** Flat list for simple lookups */
+export const DASHBOARD_NAV = DASHBOARD_NAV_SECTIONS.flatMap((s) => s.items);
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Overview", icon: "LayoutDashboard" },
+  { href: "/admin/launch", label: "Launch Control", icon: "Rocket" },
   { href: "/admin/users", label: "Users", icon: "Users" },
-  { href: "/admin/releases", label: "Releases", icon: "Disc3" },
-  { href: "/admin/revenue", label: "Revenue", icon: "DollarSign" },
+  { href: "/admin/organizations", label: "Organizations", icon: "Building2" },
   { href: "/admin/subscriptions", label: "Subscriptions", icon: "CreditCard" },
-  { href: "/admin/payouts", label: "Payouts", icon: "Wallet" },
-  { href: "/admin/reports", label: "Reports", icon: "FileText" },
+  { href: "/admin/integrations", label: "Integrations", icon: "Plug" },
+  { href: "/admin/requests", label: "Account Requests", icon: "FileText" },
+  { href: "/admin/system", label: "System Health", icon: "Activity" },
 ] as const;
 
 export const FEATURES = [
   {
-    title: "Worldwide Distribution",
-    description: "Reach 150+ streaming platforms and stores across the globe.",
-    icon: "Globe",
+    title: "Command Center",
+    description:
+      "See combined revenue, expenses, profit, and operational health across every business you run.",
+    icon: "LayoutDashboard",
   },
   {
-    title: "Analytics Dashboard",
-    description: "Real-time streaming data, audience insights, and performance metrics.",
-    icon: "BarChart3",
+    title: "Multi-Business Management",
+    description:
+      "Track brands, products, and ventures side by side — or roll them into one consolidated view.",
+    icon: "Building2",
   },
   {
-    title: "Royalty Tracking",
-    description: "Transparent royalty splits with detailed per-track revenue breakdowns.",
-    icon: "DollarSign",
+    title: "AI Agent Tracking",
+    description:
+      "Monitor operating costs, API spend, hosting, and profitability for every agent and automation.",
+    icon: "Bot",
   },
   {
-    title: "Fast Releases",
-    description: "Get your music live on all platforms in as little as 24-48 hours.",
-    icon: "Zap",
+    title: "Integrations Marketplace",
+    description:
+      "Connect supported providers when they are ready. Each integration is labeled Available or Awaiting configuration — never shown as connected until authenticated.",
+    icon: "Plug",
   },
   {
-    title: "Artist Profiles",
-    description: "Build your brand with customizable public artist profiles.",
-    icon: "User",
+    title: "Financial Intelligence",
+    description:
+      "Understand what is profitable — businesses, applications, and agents — with trusted, real data.",
+    icon: "PieChart",
   },
   {
-    title: "Team Management",
-    description: "Collaborate with your label, manager, or band members seamlessly.",
+    title: "Team & Permissions",
+    description:
+      "Invite owners, administrators, managers, and viewers with organization-level access control.",
     icon: "Users",
-  },
-  {
-    title: "Revenue Reports",
-    description: "Export detailed CSV and PDF reports for accounting and taxes.",
-    icon: "FileText",
   },
 ] as const;
 
 export const FAQ_ITEMS = [
   {
-    question: "How does Ascend Distributions work?",
+    question: "What is ASCEND?",
     answer:
-      "Upload your music once through our dashboard, and we distribute it to 150+ streaming platforms including Spotify, Apple Music, YouTube Music, and more. You keep track of streams, royalties, and payouts all in one place.",
+      "ASCEND is a business command center from ASCEND Systems LLC. It helps you manage businesses, finances, AI agents, software, and integrations in one place.",
   },
   {
-    question: "What file formats do you accept?",
+    question: "Is ASCEND a music distribution company?",
     answer:
-      `We accept ${ACCEPTED_AUDIO_LABEL} audio files. Artwork must be at least 3000x3000 pixels in JPG or PNG format.`,
+      "No. ASCEND is a business management and financial intelligence platform. It is developed, owned, and powered by ASCEND Systems LLC.",
   },
   {
-    question: "How long does distribution take?",
+    question: "Do I have to connect bank accounts?",
     answer:
-      "Most releases go live within 24-48 hours after approval. Some platforms may take up to 5 business days.",
+      "No. You can start with manual transaction entry and connect integrations when you are ready. ASCEND never asks for your banking passwords.",
   },
   {
-    question: "What royalty split do I get?",
+    question: "How are financial metrics calculated?",
     answer:
-      "Free plan: 80/20 split. Standard plan ($5/mo): 90/10 split. Pro plan ($10/mo): keep 100% of your royalties.",
+      "Every metric is calculated from connected integrations or transactions you enter. ASCEND never displays fabricated financial data.",
   },
   {
-    question: "What is the minimum payout amount?",
+    question: "Can I manage multiple businesses?",
     answer:
-      "The minimum withdrawal amount is $1. Payouts are available via PayPal or bank transfer.",
+      "Yes. Create multiple businesses under one organization, switch between them, or view them collectively.",
   },
   {
-    question: "Can I schedule releases in advance?",
+    question: "What integrations are available?",
     answer:
-      "Yes! Release scheduling is available on Standard and Pro plans. Set your release date and we'll handle the rest.",
+      "ASCEND includes a marketplace for financial, ecommerce, development, AI, and productivity providers. Providers marked Available can be connected with your own credentials. Others remain Awaiting configuration until platform setup is complete. ASCEND never fabricates connected states or financial data.",
   },
   {
-    question: "Do you take ownership of my music?",
+    question: "Who owns ASCEND?",
     answer:
-      "Never. You retain 100% ownership of your music. Ascend Distributions is a distribution service only.",
+      "ASCEND is developed, owned, operated, and backed by ASCEND Systems LLC (ascendsystemsllc.com).",
   },
-  {
-    question: "How do I upgrade my plan?",
-    answer:
-      "Visit your Settings page or the Pricing page to upgrade. Changes take effect immediately and are prorated.",
-  },
-] as const;
-
-export const DISTRIBUTION_PLATFORMS = [
-  { name: "Spotify", color: "#1DB954", icon: "spotify" },
-  { name: "Apple Music", color: "#FC3C44", icon: "applemusic" },
-  { name: "YouTube Music", color: "#FF0000", icon: "youtubemusic" },
-  { name: "TikTok", color: "#00F2EA", icon: "tiktok" },
-  { name: "Amazon Music", color: "#FF9900", logo: "/logos/platforms/amazon-music.svg" },
-  { name: "Pandora", color: "#005483", icon: "pandora" },
-  { name: "Deezer", color: "#FEAA2D", icon: "deezer" },
-  { name: "Tidal", color: "#000000", icon: "tidal", iconColor: "#FFFFFF" },
-  { name: "iHeartRadio", color: "#C6002B", icon: "iheartradio" },
-  { name: "SoundCloud", color: "#FF5500", icon: "soundcloud" },
-  { name: "Instagram", color: "#E4405F", icon: "instagram" },
-  { name: "Beatport", color: "#94D500", icon: "beatport" },
-] as const;
-
-export const STATS = [
-  { value: "150+", label: "Platforms" },
-  { value: "24hr", label: "Avg. Release Time" },
-  { value: "100%", label: "You Own Your Music" },
-  { value: "$0", label: "To Get Started" },
 ] as const;
 
 export const HOW_IT_WORKS = [
   {
     step: "01",
-    title: "Upload Your Music",
-    description: `Drop your ${ACCEPTED_AUDIO_LABEL} files with artwork and metadata. Our smart validator catches issues before submission.`,
+    title: "Create your organization",
+    description: "Sign up and set up your ASCEND workspace in minutes.",
   },
   {
     step: "02",
-    title: "We Distribute Everywhere",
-    description: "Your release goes to 150+ platforms — Spotify, Apple Music, TikTok, and every major store worldwide.",
+    title: "Add businesses & agents",
+    description: "Register the ventures, software, and AI systems you operate.",
   },
   {
     step: "03",
-    title: "Track & Get Paid",
-    description: "Watch streams roll in on your analytics dashboard. Withdraw royalties anytime — minimum payout just $1.",
+    title: "Track finances",
+    description: "Enter transactions manually or connect supported integrations.",
+  },
+  {
+    step: "04",
+    title: "Operate from Command Center",
+    description: "Monitor profit, spend, and performance across your entire ecosystem.",
   },
 ] as const;
 
-export const TESTIMONIALS = [
-  {
-    quote: "Ascend Distributions changed how I release music. The dashboard feels like Spotify for Artists meets a premium SaaS product.",
-    author: "Marcus V.",
-    role: "Independent Artist",
-    streams: "2.4M streams",
-  },
-  {
-    quote: "Finally a distributor that doesn't look like it was built in 2010. Upload to live in 24 hours — no middleman, no BS.",
-    author: "Luna Reyes",
-    role: "Producer & Songwriter",
-    streams: "890K streams",
-  },
-  {
-    quote: "The royalty transparency alone is worth it. I can see exactly what every track earns across every platform.",
-    author: "DJ Kairo",
-    role: "Electronic Artist",
-    streams: "5.1M streams",
-  },
-  {
-    quote: "We switched our entire label roster to Ascend. Team management and release scheduling are game changers.",
-    author: "Northline Records",
-    role: "Independent Label",
-    streams: "12M+ streams",
-  },
+export const STATS = [
+  { label: "Modules", value: "5" },
+  { label: "Integration categories", value: "5" },
+  { label: "Org roles", value: "4" },
+  { label: "Parent company", value: "ASCEND Systems" },
 ] as const;
 
-export const COMPARISON = {
-  ascend: [
-    "Start free, upgrade when ready",
-    "Keep up to 100% royalties",
-    "Premium analytics dashboard",
-    "Release in 24-48 hours",
-    "Modern artist community",
-    "Glass-clear royalty reports",
-  ],
-  others: [
-    "Pay upfront before uploading",
-    "Hidden fees and splits",
-    "Basic stats only",
-    "1-2 week delivery times",
-    "No community features",
-    "Spreadsheet royalty exports",
-  ],
-} as const;
+export const ONBOARDING_GOALS = [
+  { id: "personal", label: "Personal finances" },
+  { id: "businesses", label: "Businesses" },
+  { id: "software", label: "Software products" },
+  { id: "agents", label: "AI agents" },
+] as const;
+
+export const DATE_RANGE_PRESETS = [
+  { id: "today", label: "Today" },
+  { id: "week", label: "This week" },
+  { id: "month", label: "This month" },
+  { id: "quarter", label: "This quarter" },
+  { id: "year", label: "This year" },
+  { id: "custom", label: "Custom" },
+] as const;

@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types";
 import { getOrCreateStripeCustomer } from "@/lib/stripe";
 
-type Supabase = SupabaseClient<Database>;
+type Supabase = SupabaseClient;
 
 export async function ensureStripeCustomer(
   userId: string,

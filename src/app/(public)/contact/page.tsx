@@ -49,7 +49,7 @@ export default function ContactPage() {
             Get in <span className="gradient-text">touch</span>
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-            Have questions? We&apos;d love to hear from you. Send us a message and we&apos;ll respond within 24 hours.
+            Have questions? Send us a message and we&apos;ll respond as soon as we can.
           </p>
         </div>
 
@@ -66,7 +66,7 @@ export default function ContactPage() {
                 <CheckCircle className="h-12 w-12 text-green-400 mb-4" />
                 <h3 className="text-lg font-semibold">Message Sent!</h3>
                 <p className="text-sm text-muted-foreground mt-2">
-                  We&apos;ll get back to you within 24 hours.
+                  We&apos;ll get back to you as soon as we can.
                 </p>
                 <Button
                   variant="outline"

@@ -77,9 +77,10 @@ export async function createSubscriptionPayment({
     plan: {
       id: plan,
       name: planConfig.name,
-      amount: interval === "monthly" ? planConfig.monthlyPrice : planConfig.yearlyPrice,
+      amount:
+        (interval === "monthly" ? planConfig.monthlyPrice : planConfig.yearlyPrice) ?? 0,
       interval,
-      royaltySplit: planConfig.royaltySplit,
+      description: planConfig.description,
       recurringLabel: getRecurringBillingLabel(interval),
     },
   };

@@ -1,7 +1,5 @@
 import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import type { Database } from "@/types";
 import { getSupabaseConfig } from "./config";
 
 export async function updateSession(request: NextRequest) {
@@ -26,11 +24,9 @@ export async function updateSession(request: NextRequest) {
     },
   };
 
-  const supabase = createServerClient<Database>(
-    config.url,
-    config.anonKey,
-    { cookies: cookieMethods }
-  ) as unknown as SupabaseClient<Database>;
+  const supabase = createServerClient(config.url, config.anonKey, {
+    cookies: cookieMethods,
+  });
 
   const {
     data: { user },
@@ -42,9 +38,7 @@ export async function updateSession(request: NextRequest) {
   const authRoutes = ["/login", "/register", "/forgot-password"];
   const adminRoutes = ["/admin"];
 
-  const isProtected = protectedRoutes.some((route) =>
-    pathname.startsWith(route)
-  );
+  const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
   const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
   const isAdminRoute = adminRoutes.some((route) => pathname.startsWith(route));
 

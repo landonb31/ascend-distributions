@@ -1,32 +1,48 @@
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { apiError, apiSuccess } from "@/lib/api";
+import { acceptPendingInvitesForEmail } from "@/lib/invitations";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { enforceRateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
 import { verifyCodeSchema } from "@/lib/validations";
 import { findUserByEmail } from "@/lib/signup-verification";
 import { formatVerificationCode, isValidVerificationCode } from "@/lib/verification-code";
 
 export async function POST(request: Request) {
   try {
+    const limit = await enforceRateLimit("auth", request);
+    const headers = rateLimitHeaders(limit);
+    if (!limit.allowed) {
+      const res = apiError("Too many requests. Please try again shortly.", 429);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
+    }
+
     const body = await request.json();
     const parsed = verifyCodeSchema.safeParse(body);
 
     if (!parsed.success) {
-      return apiError(parsed.error.errors[0]?.message || "Invalid input", 400);
+      const res = apiError(parsed.error.errors[0]?.message || "Invalid input", 400);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
     const { email, code, password } = parsed.data;
     const normalizedCode = formatVerificationCode(code);
 
     if (!isValidVerificationCode(normalizedCode)) {
-      return apiError("Enter the 6-digit code from your email", 400);
+      const res = apiError("Enter the 6-digit code from your email", 400);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
     const admin = createAdminClient();
     const user = await findUserByEmail(admin, email);
 
     if (!user) {
-      return apiError("No account found for this email. Sign up again.", 400);
+      const res = apiError("No account found for this email. Sign up again.", 400);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
     const metadata = user.user_metadata ?? {};
@@ -36,11 +52,15 @@ export async function POST(request: Request) {
       : null;
 
     if (!storedCode || storedCode !== normalizedCode) {
-      return apiError("That code is incorrect. Check your email and try again.", 400);
+      const res = apiError("That code is incorrect. Check your email and try again.", 400);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
     if (!expiresAt || expiresAt.getTime() < Date.now()) {
-      return apiError("That code has expired. Sign up again to get a new one.", 400);
+      const res = apiError("That code has expired. Sign up again to get a new one.", 400);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
     const { error: confirmError } = await admin.auth.admin.updateUserById(user.id, {
@@ -56,14 +76,24 @@ export async function POST(request: Request) {
     });
 
     if (confirmError) {
-      return apiError(getAuthErrorMessage(confirmError.message), 400);
+      const res = apiError(getAuthErrorMessage(confirmError.message), 400);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
     const { data: confirmedUser, error: readError } = await admin.auth.admin.getUserById(user.id);
 
     if (readError || !confirmedUser.user?.email_confirmed_at) {
       console.error("Email confirm verification failed:", readError, confirmedUser?.user);
-      return apiError("Email could not be confirmed. Please try again.", 500);
+      const res = apiError("Email could not be confirmed. Please try again.", 500);
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
+    }
+
+    try {
+      await acceptPendingInvitesForEmail(user.id, email);
+    } catch (error) {
+      console.error("Pending invite accept error:", error);
     }
 
     const supabase = await createClient();
@@ -73,10 +103,14 @@ export async function POST(request: Request) {
     });
 
     if (signInError) {
-      return apiSuccess({ message: "Email verified. Please sign in." });
+      const res = apiSuccess({ message: "Email verified. Please sign in." });
+      for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
     }
 
-    return apiSuccess({ message: "Email verified" });
+    const res = apiSuccess({ message: "Email verified" });
+    for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+    return res;
   } catch (error) {
     console.error("Verify code error:", error);
     return apiError("Verification failed", 500);

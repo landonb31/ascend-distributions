@@ -18,7 +18,7 @@ interface EmbeddedPaymentFormProps {
     name: string;
     amount: number;
     interval: "monthly" | "yearly";
-    royaltySplit: string;
+    description?: string;
     recurringLabel?: string;
   };
 }
@@ -80,7 +80,7 @@ export function EmbeddedPaymentForm({ plan }: EmbeddedPaymentFormProps) {
               {plan.name}
             </h3>
             <p className="mt-2 text-base text-zinc-300">
-              {plan.royaltySplit} royalty split
+              {plan.description || "ASCEND subscription"}
             </p>
             <p className="mt-1 text-sm font-medium text-ascend-purple">
               {recurringLabel}
@@ -111,7 +111,7 @@ export function EmbeddedPaymentForm({ plan }: EmbeddedPaymentFormProps) {
           <PaymentElement
             options={{
               layout: "tabs",
-              business: { name: "Ascend Distributions" },
+              business: { name: "ASCEND" },
               terms: {
                 card: "always",
               },

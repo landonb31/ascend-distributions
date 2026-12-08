@@ -1,5 +1,15 @@
 #!/usr/bin/env node
-
+/**
+ * Create ASCEND Standard + Pro products/prices in Stripe.
+ *
+ * Test mode (required for launch verification):
+ *   STRIPE_USE_TEST_MODE=true
+ *   STRIPE_SECRET_KEY_TEST=sk_test_...
+ *   npm run setup:stripe
+ *
+ * Writes only *_TEST price env vars when operating in test mode.
+ * Never overwrites live STRIPE_SECRET_KEY / live price IDs.
+ */
 import fs from "fs";
 import path from "path";
 import Stripe from "stripe";
@@ -42,11 +52,15 @@ function upsertEnvValue(filePath, key, value) {
   fs.writeFileSync(filePath, contents.endsWith("\n") ? contents : `${contents}\n`);
 }
 
+function truthy(value) {
+  return ["1", "true", "yes", "on"].includes((value || "").toLowerCase());
+}
+
 const PLAN_DEFINITIONS = [
   {
     key: "standard",
-    name: "Ascend Distributions — Standard",
-    description: "90/10 royalty split, release scheduling, and advanced analytics.",
+    name: "ASCEND — Standard",
+    description: "Expanded integrations, AI agent tracking, and financial analytics.",
     monthlyAmount: 500,
     yearlyAmount: 2000,
     monthlyLookup: "ascend_standard_monthly",
@@ -56,8 +70,8 @@ const PLAN_DEFINITIONS = [
   },
   {
     key: "pro",
-    name: "Ascend Distributions — Pro",
-    description: "Keep 100% of royalties with priority support and team accounts.",
+    name: "ASCEND — Pro",
+    description: "Team collaboration, advanced permissions, and organization-wide analytics.",
     monthlyAmount: 1000,
     yearlyAmount: 7000,
     monthlyLookup: "ascend_pro_monthly",
@@ -82,7 +96,8 @@ async function findOrCreateProduct(stripe, definition) {
     description: definition.description,
     metadata: {
       ascend_plan: definition.key,
-      app: "ascend-distributions",
+      app: "ascend",
+      company: "ASCEND Systems LLC",
     },
   });
 }
@@ -116,7 +131,7 @@ async function findOrCreatePrice(stripe, productId, amount, interval, lookupKey)
     lookup_key: lookupKey,
     recurring: { interval, interval_count: 1 },
     metadata: {
-      app: "ascend-distributions",
+      app: "ascend",
       lookup_key: lookupKey,
     },
   });
@@ -125,16 +140,51 @@ async function findOrCreatePrice(stripe, productId, amount, interval, lookupKey)
 async function main() {
   loadEnvFile(ENV_PATH);
 
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey) {
-    console.error("Missing STRIPE_SECRET_KEY. Add it to .env.local first.");
+  const testMode = truthy(process.env.STRIPE_USE_TEST_MODE);
+  const testSecret = process.env.STRIPE_SECRET_KEY_TEST || "";
+  const liveSecret = process.env.STRIPE_SECRET_KEY || "";
+
+  let secretKey = null;
+  let writeTestEnv = false;
+
+  if (testMode) {
+    if (!testSecret.startsWith("sk_test_")) {
+      console.error(
+        "FAIL | STRIPE_USE_TEST_MODE=true requires STRIPE_SECRET_KEY_TEST=sk_test_..."
+      );
+      console.error("       Live STRIPE_SECRET_KEY is intentionally unused.");
+      process.exit(1);
+    }
+    secretKey = testSecret;
+    writeTestEnv = true;
+  } else if (testSecret.startsWith("sk_test_") && !liveSecret) {
+    secretKey = testSecret;
+    writeTestEnv = true;
+  } else if (liveSecret.startsWith("sk_live_")) {
+    console.error(
+      "REFUSED | Refusing to create products with a live secret from this script."
+    );
+    console.error(
+      "         Set STRIPE_USE_TEST_MODE=true and STRIPE_SECRET_KEY_TEST=sk_test_... instead."
+    );
+    process.exit(1);
+  } else if (liveSecret.startsWith("sk_test_")) {
+    // Legacy: live-named var holding a test key
+    secretKey = liveSecret;
+    writeTestEnv = true;
+  } else {
+    console.error(
+      "Missing Stripe test secret. Add STRIPE_SECRET_KEY_TEST=sk_test_... and STRIPE_USE_TEST_MODE=true"
+    );
     process.exit(1);
   }
 
   const stripe = new Stripe(secretKey);
   const envUpdates = {};
 
-  console.log("Setting up Ascend Distributions Stripe products and prices...\n");
+  console.log(
+    `Setting up ASCEND Stripe products (${writeTestEnv ? "TEST" : "unknown"} mode)...\n`
+  );
 
   for (const definition of PLAN_DEFINITIONS) {
     const product = await findOrCreateProduct(stripe, definition);
@@ -153,8 +203,15 @@ async function main() {
       definition.yearlyLookup
     );
 
-    envUpdates[definition.envMonthly] = monthlyPrice.id;
-    envUpdates[definition.envYearly] = yearlyPrice.id;
+    const monthlyKey = writeTestEnv
+      ? `${definition.envMonthly}_TEST`
+      : definition.envMonthly;
+    const yearlyKey = writeTestEnv
+      ? `${definition.envYearly}_TEST`
+      : definition.envYearly;
+
+    envUpdates[monthlyKey] = monthlyPrice.id;
+    envUpdates[yearlyKey] = yearlyPrice.id;
 
     console.log(`${definition.name}`);
     console.log(`  Product: ${product.id}`);
@@ -162,22 +219,25 @@ async function main() {
     console.log(`  Yearly:  ${yearlyPrice.id} ($${definition.yearlyAmount / 100}/yr)\n`);
   }
 
+  if (writeTestEnv) {
+    upsertEnvValue(ENV_PATH, "STRIPE_USE_TEST_MODE", "true");
+  }
+
   for (const [key, value] of Object.entries(envUpdates)) {
     upsertEnvValue(ENV_PATH, key, value);
   }
 
-  console.log("Updated .env.local with Stripe price IDs.");
+  console.log("Updated .env.local with Stripe TEST price IDs (live price keys untouched).");
   console.log("\nNext steps:");
-  console.log("1. Add NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to .env.local");
-  console.log("2. Create a webhook endpoint in Stripe:");
-  console.log("   https://ascenddistributions.com/api/stripe/webhook");
-  console.log("3. Listen for:");
-  console.log("   checkout.session.completed");
-  console.log("   customer.subscription.updated");
-  console.log("   customer.subscription.deleted");
-  console.log("   invoice.payment_failed");
-  console.log("4. Copy the webhook signing secret to STRIPE_WEBHOOK_SECRET");
-  console.log("5. Enable the Stripe Customer Portal in Stripe Dashboard → Settings → Billing");
+  console.log("1. Ensure NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY_TEST=pk_test_... in .env.local");
+  console.log("2. Stripe Dashboard (Test mode) → Developers → Webhooks → Add endpoint");
+  console.log("   Local: use Stripe CLI `stripe listen --forward-to localhost:3000/api/stripe/webhook`");
+  console.log("   Or tunnel URL → /api/stripe/webhook");
+  console.log("3. Events: checkout.session.completed, invoice.paid, invoice.payment_failed,");
+  console.log("   customer.subscription.updated, customer.subscription.deleted");
+  console.log("4. Copy signing secret → STRIPE_WEBHOOK_SECRET_TEST");
+  console.log("5. Enable Customer Portal (Test mode) → Settings → Billing → Customer portal");
+  console.log("6. Restart `npm run dev` and open GET /api/stripe/status (authenticated)");
 }
 
 main().catch((error) => {

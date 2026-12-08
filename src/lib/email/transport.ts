@@ -20,8 +20,7 @@ export async function sendEmail(options: SendEmailOptions) {
   }
 
   const from =
-    process.env.RESEND_FROM_EMAIL ||
-    "Ascend Distributions <noreply@ascenddistributions.com>";
+    process.env.RESEND_FROM_EMAIL || "ASCEND <noreply@ascenddistributions.com>";
 
   return resend.emails.send({
     from,

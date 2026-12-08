@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
+import { APP_NAME } from "@/lib/constants";
 
 interface LogoProps {
   size?: number;
@@ -12,14 +13,14 @@ export function Logo({ size = 32, className, showText = false }: LogoProps) {
     <span className={cn("inline-flex items-center gap-2", className)}>
       <Image
         src="/logo.png"
-        alt="Ascend Distributions"
+        alt={APP_NAME}
         width={size}
         height={size}
         className="object-contain"
         priority
       />
       {showText && (
-        <span className="text-lg font-bold gradient-text">Ascend Distributions</span>
+        <span className="text-lg font-semibold tracking-wide text-white">{APP_NAME}</span>
       )}
     </span>
   );

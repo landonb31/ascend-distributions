@@ -42,12 +42,13 @@ if (!process.env.STRIPE_SECRET_KEY) {
   console.log("✓ Stripe price IDs already configured");
 }
 
-if (!process.env.DATABASE_URL) {
-  console.log("\n⚠️  DATABASE_URL missing — database tables not created yet.");
-  console.log("   1. Open Supabase → Project Settings → Database");
-  console.log("   2. Copy the Connection string (URI)");
-  console.log("   3. Add DATABASE_URL=... to .env.local");
-  console.log("   4. Run: npm run setup:db && npm run setup:bootstrap");
+if (!process.env.DATABASE_URL && !process.env.SUPABASE_DB_URL) {
+  console.log("\n⚠️  DATABASE_URL / SUPABASE_DB_URL missing — database tables not created yet.");
+  console.log("   1. Run: npm run setup:check-supabase");
+  console.log("   2. Open Supabase → Project Settings → Database");
+  console.log("   3. Copy the Connection string (URI)");
+  console.log("   4. Add DATABASE_URL=... to .env.local (same project as NEXT_PUBLIC_SUPABASE_URL)");
+  console.log("   5. After the connection gate passes and you confirm, apply migrations 006 then 007");
   console.log("\n   Or paste supabase/setup-all.sql into the Supabase SQL Editor and run it.");
   console.log("   Then run: npm run setup:bootstrap");
   process.exit(0);
