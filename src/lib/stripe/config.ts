@@ -98,12 +98,15 @@ export function isStripeConfigured() {
 }
 
 /**
- * Public paid checkout is only enabled for Stripe Live Mode.
- * Test Mode remains available for authenticated operator verification when
- * ASCEND_ALLOW_TEST_CHECKOUT=true (never implied as customer-ready).
+ * Public paid checkout requires an explicit production opt-in.
+ * Live Stripe keys alone do not enable customer charging.
+ * Set ASCEND_ENABLE_LIVE_CHECKOUT=true only when Live Mode billing is approved.
+ * Test Mode remains available for operators when ASCEND_ALLOW_TEST_CHECKOUT=true.
  */
 export function isCustomerPaidCheckoutEnabled() {
   if (!isStripeConfigured()) return false;
-  if (getStripeMode() === "live") return true;
+  if (getStripeMode() === "live") {
+    return truthy(process.env.ASCEND_ENABLE_LIVE_CHECKOUT);
+  }
   return truthy(process.env.ASCEND_ALLOW_TEST_CHECKOUT);
 }
