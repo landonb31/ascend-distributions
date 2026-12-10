@@ -3,6 +3,7 @@ import {
   getStripeMode,
   getStripePublishableKey,
   getStripeTestModeStatus,
+  isCustomerPaidCheckoutEnabled,
   isStripeConfigured,
   isStripeTestModeRequested,
 } from "@/lib/stripe/config";
@@ -48,6 +49,13 @@ export async function POST(request: Request) {
 
     if (!isStripeConfigured()) {
       return apiError("Billing is not configured yet. Contact support.", 503);
+    }
+
+    if (!isCustomerPaidCheckoutEnabled()) {
+      return apiError(
+        "Paid subscriptions are not open for public purchase yet. Live billing is currently disabled.",
+        503
+      );
     }
 
     const publishableKey = getStripePublishableKey();

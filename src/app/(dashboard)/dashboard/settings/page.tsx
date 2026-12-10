@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { SettingsPanel } from "@/components/dashboard/settings-panel";
 import { SettingsCheckoutNotice } from "@/components/dashboard/settings-checkout-notice";
+import { isCustomerPaidCheckoutEnabled } from "@/lib/stripe/config";
 
 export const metadata = { title: "Settings" };
 
@@ -28,7 +29,10 @@ export default async function SettingsPage() {
       </div>
 
       <SettingsCheckoutNotice />
-      <SettingsPanel subscription={subscription} />
+      <SettingsPanel
+        subscription={subscription}
+        paidCheckoutEnabled={isCustomerPaidCheckoutEnabled()}
+      />
     </div>
   );
 }

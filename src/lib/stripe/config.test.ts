@@ -4,6 +4,7 @@ import {
   getStripePriceEnv,
   getStripeSecretKey,
   getStripeTestModeStatus,
+  isCustomerPaidCheckoutEnabled,
   isStripeTestModeRequested,
 } from "./config";
 
@@ -17,6 +18,11 @@ const KEYS = [
   "STRIPE_WEBHOOK_SECRET_TEST",
   "STRIPE_PRICE_STANDARD_MONTHLY",
   "STRIPE_PRICE_STANDARD_MONTHLY_TEST",
+  "STRIPE_PRICE_STANDARD_YEARLY",
+  "STRIPE_PRICE_PRO_MONTHLY",
+  "STRIPE_PRICE_PRO_YEARLY",
+  "ASCEND_ENABLE_LIVE_CHECKOUT",
+  "ASCEND_ALLOW_TEST_CHECKOUT",
 ] as const;
 
 const snapshot: Record<string, string | undefined> = {};
@@ -73,5 +79,20 @@ describe("stripe test mode isolation", () => {
     expect(status.configured).toBe(false);
     expect(status.missing.length).toBeGreaterThan(0);
     expect(status.liveCredentialsUntouched).toBe(true);
+  });
+
+  it("keeps live checkout disabled unless ASCEND_ENABLE_LIVE_CHECKOUT=true", () => {
+    setEnv("STRIPE_USE_TEST_MODE", "false");
+    setEnv("STRIPE_SECRET_KEY", "sk_live_example");
+    setEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "pk_live_example");
+    setEnv("STRIPE_PRICE_STANDARD_MONTHLY", "price_sm");
+    setEnv("STRIPE_PRICE_STANDARD_YEARLY", "price_sy");
+    setEnv("STRIPE_PRICE_PRO_MONTHLY", "price_pm");
+    setEnv("STRIPE_PRICE_PRO_YEARLY", "price_py");
+    setEnv("ASCEND_ENABLE_LIVE_CHECKOUT", undefined);
+    expect(isCustomerPaidCheckoutEnabled()).toBe(false);
+
+    setEnv("ASCEND_ENABLE_LIVE_CHECKOUT", "true");
+    expect(isCustomerPaidCheckoutEnabled()).toBe(true);
   });
 });

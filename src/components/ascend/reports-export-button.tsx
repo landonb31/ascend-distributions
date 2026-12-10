@@ -1,18 +1,12 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { buildFinancialReportCsv, type FinancialReportRow } from "@/lib/finance/csv";
 
-export function ReportsExportButton({
-  rows,
-}: {
-  rows: { date: string; type: string; category: string; amount: number }[];
-}) {
+export function ReportsExportButton({ rows }: { rows: FinancialReportRow[] }) {
   function exportCsv() {
-    const header = "date,type,category,amount\n";
-    const body = rows
-      .map((r) => `${r.date},${r.type},"${r.category.replaceAll('"', '""')}",${r.amount}`)
-      .join("\n");
-    const blob = new Blob([header + body], { type: "text/csv;charset=utf-8;" });
+    const csv = buildFinancialReportCsv(rows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

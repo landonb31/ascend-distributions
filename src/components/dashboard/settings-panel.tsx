@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Check, CreditCard, ExternalLink, Loader2 } from "lucide-react";
 import { CheckoutButton } from "@/components/billing/checkout-button";
@@ -12,9 +13,13 @@ import type { Subscription, SubscriptionPlan } from "@/types";
 
 interface SettingsPanelProps {
   subscription: Subscription | null;
+  paidCheckoutEnabled?: boolean;
 }
 
-export function SettingsPanel({ subscription }: SettingsPanelProps) {
+export function SettingsPanel({
+  subscription,
+  paidCheckoutEnabled = false,
+}: SettingsPanelProps) {
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [portalError, setPortalError] = useState<string | null>(null);
   const [billingInterval, setBillingInterval] = useState<"monthly" | "yearly">("monthly");
@@ -178,16 +183,22 @@ export function SettingsPanel({ subscription }: SettingsPanelProps) {
                     </li>
                   ))}
                 </ul>
-                {!isCurrent && (
-                  <CheckoutButton
-                    plan={id}
-                    interval={billingInterval}
-                    isAuthenticated
-                    className="w-full"
-                    variant={isPopular ? "default" : "outline"}
-                  >
-                    Upgrade to {plan.name}
-                  </CheckoutButton>
+                {!isCurrent && id !== "free" && (
+                  paidCheckoutEnabled ? (
+                    <CheckoutButton
+                      plan={id}
+                      interval={billingInterval}
+                      isAuthenticated
+                      className="w-full"
+                      variant={isPopular ? "default" : "outline"}
+                    >
+                      Upgrade to {plan.name}
+                    </CheckoutButton>
+                  ) : (
+                    <Button asChild variant="outline" className="w-full border-white/15">
+                      <Link href="/contact">Contact sales for {plan.name}</Link>
+                    </Button>
+                  )
                 )}
               </CardContent>
             </Card>
