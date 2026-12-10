@@ -30,7 +30,9 @@ export default function ForgotPasswordPage() {
     setError(null);
     const { error: authError } = await supabase.auth.resetPasswordForEmail(
       data.email,
-      { redirectTo: `${window.location.origin}/reset-password` }
+      {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/reset-password")}`,
+      }
     );
 
     if (authError) {

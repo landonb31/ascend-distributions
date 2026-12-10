@@ -5,178 +5,166 @@
 **Vercel Project:** `ascend-distributions` (`landonb31` Hobby)  
 **Git Repository:** `landonb31/ascend-distributions` (`main`)  
 **Supabase Project (Production & Verified):** `xmlkztmaiiuqbfksunwb.supabase.co`  
-**Validated:** 2026-12-10  
-**Stripe Live Mode:** Disabled (explicit opt-in required via `ASCEND_ENABLE_LIVE_CHECKOUT=true`)  
-**Production DB Migrations Applied in This Pass:** None (all 006–013 already present; zero schema mutations executed)
+**Last Updated:** 2026-12-10 (Launch Preparation Audit — Phases 1–5)  
+**Stripe Live Mode Checkout:** Disabled (`ASCEND_ENABLE_LIVE_CHECKOUT` unset; APIs return `503`)  
+**Production DB Migrations Applied:** All `006`–`013` already present; zero mutations made
 
 ---
 
 ## 1. Executive Summary
 
-ASCEND's public website and core multi-tenant customer platform are live at **https://ascenddistributions.com** and passed live end-to-end verification using fresh isolated QA customer accounts.
+ASCEND's public website and multi-tenant customer platform are deployed and live at **https://ascenddistributions.com**, with core customer workflows and cross-organization isolation verified end-to-end against production.
 
-During validation, four real customer-facing and security/reliability gaps were found and fixed in code:
-1. **Billing API safety bypass (Critical):** `POST /api/stripe/checkout` and `POST /api/stripe/subscribe` did not check `isCustomerPaidCheckoutEnabled()`, and `/dashboard/settings` rendered `CheckoutButton` unconditionally. Both APIs and the Settings UI now fail closed (`503`) unless `ASCEND_ENABLE_LIVE_CHECKOUT=true` is explicitly configured.
-2. **Missing business editing & deletion (High):** Customers could create businesses but had no `PATCH`/`DELETE /api/businesses/[id]` endpoint or UI controls. Full org-scoped edit and delete API + UI were implemented and verified live.
-3. **Malformed UUID 500 error in tenant check (Medium):** `assertResourceInOrg()` threw an unhandled Postgres UUID cast error (`500`) on non-UUID resource IDs. It now validates UUID syntax before querying and returns `404` safely.
-4. **CSV formula injection risk (Medium):** Report exports now sanitize leading formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) and properly escape commas/quotes/newlines.
+The Phase 1–4 production launch audit uncovered **three P0 blockers** that must be cleared (with your approval) before inviting the first paying customer:
+1. **Supabase Auth Site URL is still `http://localhost:3000` with 0 Redirect URLs allowlisted** — password reset and email confirmation links from Supabase Auth will redirect production users to localhost until updated in the Supabase Dashboard.
+2. **Stripe Live Customer Portal has 0 configurations** — Live products, prices, and webhook are already configured, but clicking "Billing Portal" in Live Mode will fail until a default Live Customer Portal configuration is created in Stripe.
+3. **No Privacy Policy (`/privacy`) or Terms of Service (`/terms`) pages exist** (both return `404`), and `CREDENTIALS_ENCRYPTION_KEY` is not yet set in Vercel Production (keeping integrations safely disabled).
+
+Safe application-level fixes shipped during this launch-prep pass:
+- Closed an **open-redirect vulnerability** in `/auth/callback` (`sanitizeAuthNextPath()`).
+- Fixed a **PKCE password recovery bug** in `/forgot-password` so recovery links route through `/auth/callback?next=%2Freset-password` and exchange the PKCE code for a session before reaching `/reset-password`.
+- Previously deployed (`11a4157`, `3d200de`): enforced `isCustomerPaidCheckoutEnabled()` (`503`) on `/api/stripe/checkout` & `/api/stripe/subscribe`, gated Settings checkout buttons, added `PATCH`/`DELETE /api/businesses/[id]` + edit/delete UI, sanitized CSV report exports against formula injection, and guarded non-UUID IDs in `assertResourceInOrg()`.
 
 ---
 
-## 2. Features Tested & Live Production Results
+## 2. Phase 1 — Production Configuration & Email Audit
 
-Tested directly against **https://ascenddistributions.com** using fresh QA accounts (`Account A` and `Account B`):
+### Vercel Production Environment Variables (Verified Names Only — No Secrets Exposed)
 
-| Area | Verification Performed | Live Result |
+| Variable | In Vercel Production | Verified Status |
 |---|---|---|
-| **Public Website** | `/`, `/features`, `/pricing`, `/about`, `/faq`, `/contact`, `/login`, `/register`, `/forgot-password` | **PASS** — All return `HTTP/2 200`; valid TLS cert (`CN=ascenddistributions.com`, valid through Jan 16, 2027) |
-| **Auth & Session Gates** | Unauthenticated `/dashboard` → `307 /login?redirect=%2Fdashboard`; `/admin` → `307`; `/api/businesses` → `401`; Supabase login + session persistence | **PASS** |
-| **Admin Isolation** | Non-admin customer accessing `/admin` → `307 /dashboard` | **PASS** |
-| **All 17 Dashboard Pages** | `/dashboard`, `/businesses`, `/transactions`, `/revenue`, `/expenses`, `/profit-loss`, `/reports`, `/agents`, `/software`, `/integrations`, `/team`, `/organization`, `/profile`, `/subscription`, `/settings`, `/security`, `/onboarding` | **PASS** — All `HTTP 200` |
-| **Organizations & Onboarding** | `GET /api/organizations` auto-bootstrapped org; `POST /api/onboarding/complete` persisted goals | **PASS** |
-| **Business CRUD + Persistence** | `POST /api/businesses` → `PATCH /api/businesses/[id]` → `GET /api/businesses` (verified persisted edit) → `DELETE /api/businesses/[id]` | **PASS** |
-| **Transactions & Financial Metrics** | Created `$1,200` income & `$350` expense via `POST /api/transactions`; verified `/dashboard` and `/dashboard/reports` rendered real DB totals (`$1,200`, `$350`, `$850` net) | **PASS** |
-| **CSV Export** | Sanitized CSV builder (`src/lib/finance/csv.ts`) tested with formula injection & quoting unit tests | **PASS** |
-| **AI Agents & Software** | `POST /api/agents` & `POST /api/software` returned `200`; edit/delete API routes exist (`PATCH`/`DELETE`) | **PASS** (Note: UI edit/delete buttons on Agents/Software/Transactions pages are backlog; create + list + APIs work) |
-| **Integrations Marketplace** | `GET /api/integrations` returned 13 providers, **0** fake connected statuses | **PASS** |
-| **Team Invitations & Plan Gates** | `POST /api/team/invite` on Free/Starter plan returned `403` (*"Your plan does not include team invitations. Upgrade to invite members."*) | **PASS** (Expected entitlement enforcement) |
-| **Subscription & Billing Safety** | `POST /api/stripe/checkout` → `503`; `POST /api/stripe/subscribe` → `503`; `/pricing` & `/dashboard/settings` show paid checkout disabled | **PASS** |
-| **Account Profile & Notifications** | `PATCH /api/profile` (`200`, persisted display name); `GET /api/account/notifications` (`200`) | **PASS** |
-| **Cross-Organization Isolation** | Account B passing Account A's `x-organization-id` → `403`; Account B calling `PATCH /api/businesses/[A]`, `DELETE /api/transactions/[A]`, `DELETE /api/agents/[A]` → `404` | **PASS** |
-| **Mobile Responsiveness** | Verified mobile viewport (`390×844`) homepage layout & responsive navigation | **PASS** |
+| `NEXT_PUBLIC_APP_URL` | Present (Added Jun 17) | Present — confirm value equals `https://ascenddistributions.com` (not a preview/localhost URL) |
+| `NEXT_PUBLIC_APP_NAME` | Present (Added Jun 17) | Present — confirm brand name (`ASCEND`) |
+| `RESEND_API_KEY` | Present | Present & valid |
+| `RESEND_FROM_EMAIL` | Present (Added Jun 17) | Present — note local `.env.local` still uses legacy display name `"Ascend Distributions <noreply@ascenddistributions.com>"`; recommend `"ASCEND <noreply@ascenddistributions.com>"` |
+| `CONTACT_EMAIL` | Present (Added Jun 17) | Present |
+| `NEXT_PUBLIC_SUPABASE_URL` | Present | Verified pointing to `xmlkztmaiiuqbfksunwb.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Present | Present |
+| `SUPABASE_SERVICE_ROLE_KEY` | Present | Present |
+| `STRIPE_SECRET_KEY` | Present | Present |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Present | Present |
+| `STRIPE_WEBHOOK_SECRET` | Present | Present |
+| `STRIPE_PRICE_STANDARD_MONTHLY` | Present | Present |
+| `STRIPE_PRICE_STANDARD_YEARLY` | Present | Present |
+| `STRIPE_PRICE_PRO_MONTHLY` | Present | Present |
+| `STRIPE_PRICE_PRO_YEARLY` | Present | Present |
+| `ASCEND_ENABLE_LIVE_CHECKOUT` | **Not set** | **Correct for pre-launch** — keeps Live checkout disabled (`503`) |
+| `STRIPE_USE_TEST_MODE` | **Not set** | Unset |
+| `CREDENTIALS_ENCRYPTION_KEY` | **Not set** | **Blocker for Integrations** — Marketplace connect flows safely fail closed (`503`) until set |
+| Provider OAuth / Plaid secrets | **Not set** | None configured in Vercel Production |
 
-*Not live-tested (intentionally skipped per rules):* real Stripe Live Mode card charging, live third-party OAuth/bank connections, and end-to-end Resend email delivery to an external inbox (depends on production `RESEND_FROM_EMAIL` / domain verification).
+### Resend Domain & Controlled Email Delivery
+- **Resend Domain Check (`GET https://api.resend.com/domains`):** `ascenddistributions.com` is **`verified`** (`region=us-east-1`).
+- **Controlled Email Delivery Test:** Sent one controlled test email from `noreply@ascenddistributions.com` to Resend's official sink address `delivered@resend.dev` (zero external recipients, zero DB changes) → **`HTTP 200`** (`id: 01a26108-7cdd-7242-9a89-09b274a4710e`).
+
+### Supabase Auth Configuration (Directly Inspected in Supabase Dashboard)
+- **Site URL:** **`http://localhost:3000`** — **FAIL (P0 BLOCKER)**. Must be updated to `https://ascenddistributions.com`.
+- **Redirect URLs:** **None configured (`No Redirect URLs`)** — **FAIL (P0 BLOCKER)**. Must allowlist `https://ascenddistributions.com/**` and `https://www.ascenddistributions.com/**`.
+- **Auth Public Settings (`/auth/v1/settings`):** `disable_signup: false`, `mailer_autoconfirm: false`, `external.email: true`.
+- **Code Fixes Applied:**
+  - `/forgot-password` now passes `redirectTo: ${window.location.origin}/auth/callback?next=%2Freset-password` so PKCE recovery codes are exchanged into a valid session before `/reset-password`.
+  - `/auth/callback` now sanitizes `next` via `sanitizeAuthNextPath()` to block open redirects (`//evil.com`, absolute URLs, backslashes, CRLF).
 
 ---
 
-## 3. Broken Features & Fixes Shipped
+## 3. Phase 2 — Stripe Live Readiness Audit (Read-Only)
 
-| Severity | Finding | Fix Applied | Regression Test |
+Inspected directly via read-only Stripe Live API calls (`products.list`, `prices.list`, `webhookEndpoints.list`, `billingPortal.configurations.list`) — zero charges, zero mutations, zero checkout activations:
+
+| Check | Live Stripe State | Status |
+|---|---|---|
+| **Active Live Products (2)** | `prod_UjLFnK3WSpMDSF` (*Ascend Distributions — Standard*, `ascend_plan=standard`) and `prod_UjLFX1tEiHRS6v` (*Ascend Distributions — Pro*, `ascend_plan=pro`) | **PASS** (Minor UX note: product names still say `"Ascend Distributions — Standard/Pro"` while UI says `"ASCEND Pro/Business"` — consider renaming in Stripe before Live launch so customer receipts match UI) |
+| **Active Live Prices (4)** | `STRIPE_PRICE_STANDARD_MONTHLY` (`price_1TjsZ2JgqzkVz9s9UQy4qzoG` = **$5 USD/mo**), `STRIPE_PRICE_STANDARD_YEARLY` (`price_1TjsZ3JgqzkVz9s9pE2KyHL8` = **$20 USD/yr**), `STRIPE_PRICE_PRO_MONTHLY` (`price_1TjsZ3JgqzkVz9s9aY4tLUuU` = **$10 USD/mo**), `STRIPE_PRICE_PRO_YEARLY` (`price_1TjsZ4JgqzkVz9s93lBdWWB7` = **$70 USD/yr**) | **PASS** — All 4 active Live prices match intended plans |
+| **Live Webhook Endpoint** | `https://ascenddistributions.com/api/stripe/webhook` (`status: enabled`) | **PASS** |
+| **Required Webhook Events** | `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed` | **PASS** — All 5 required events enabled |
+| **Webhook Signing Secret** | `STRIPE_WEBHOOK_SECRET` present in Vercel Production | **PASS** (confirm value matches the Live endpoint's signing secret before launch) |
+| **Live Customer Portal** | **`0` configurations found** (`billingPortal.configurations.list` returned empty) | **FAIL (P0 BLOCKER)** — Must create and activate a default Live Customer Portal configuration in Stripe Dashboard |
+| **Checkout/Subscribe Disabled** | Live `POST /api/stripe/checkout` → `503`; `POST /api/stripe/subscribe` → `503`; `ASCEND_ENABLE_LIVE_CHECKOUT` unset | **PASS** |
+| **Test vs Live Isolation** | `getStripeMode()` isolates `sk_test_`/`pk_test_` when `STRIPE_USE_TEST_MODE=true` (unit tested); Vercel Production has Live keys only without test mixing | **PASS** |
+
+### Precise Remaining Stripe Requirements (Before Enabling Live Billing)
+1. Create & activate the **Stripe Live Customer Portal** default configuration (enable payment method updates, invoice history, and subscription cancellation).
+2. Confirm Vercel Production `STRIPE_WEBHOOK_SECRET` matches the Live webhook endpoint (`https://ascenddistributions.com/api/stripe/webhook`).
+3. Confirm Vercel Production `NEXT_PUBLIC_APP_URL=https://ascenddistributions.com` (used as Customer Portal `return_url`).
+4. Optionally rename Live Stripe products to `"ASCEND — Pro"` and `"ASCEND — Business"` so customer receipts match the UI.
+5. Only when approved: set `ASCEND_ENABLE_LIVE_CHECKOUT=true` in Vercel Production, redeploy, and run one controlled checkout → cancel/refund smoke test.
+
+---
+
+## 4. Phase 3 — Integration Marketplace Readiness
+
+### Production Encryption Readiness
+- **`CREDENTIALS_ENCRYPTION_KEY` in Vercel Production:** **NOT SET** (verified in Vercel Environment Variables).
+- Because it is unset, all marketplace connect APIs safely fail closed (`503`) and cannot store unencrypted credentials.
+- **Verified Security Controls (Code + Automated Tests):**
+  - AES-256-GCM encryption/decryption with random 12-byte IV & auth tag (`src/lib/integrations/credentials.test.ts` — 4 tests passing).
+  - Secrets never returned by `GET /api/integrations` or written to `audit_logs` / `platform_events`.
+  - Disconnect endpoint (`/api/integrations/[id]/disconnect`) attempts provider revocation and wipes `credentials_encrypted`.
+  - OAuth state is hashed, single-use, 10-minute TTL in `integration_oauth_states` (`src/lib/integrations/oauth-state.test.ts` — 2 tests passing).
+  - Provider errors are caught, stored in `last_error`, and never mark an integration as `connected`.
+  - Live production `GET /api/integrations` verified returning 13 providers with **`0` connected**.
+
+### All 13 Providers — Readiness Matrix
+
+| Provider | Implementation Status | Ready for Production Auth Once `CREDENTIALS_ENCRYPTION_KEY` Is Set? | Additional Production Env Required |
 |---|---|---|---|
-| **Critical** | `POST /api/stripe/checkout` and `POST /api/stripe/subscribe` did not check `isCustomerPaidCheckoutEnabled()`, allowing direct API calls to create Live Stripe PaymentIntents while live keys exist in Vercel env | Added `isCustomerPaidCheckoutEnabled()` guard returning `503` in both API routes | `src/lib/stripe/config.test.ts` + live `503` verification |
-| **High** | `/dashboard/settings` (`SettingsPanel`) rendered `CheckoutButton` unconditionally (including on the `free` plan) | Passed `paidCheckoutEnabled` from server page; replaced checkout CTA with `/contact` when disabled and omitted CTA for `free` | Verified in production build |
-| **High** | No business editing or deletion (`PATCH`/`DELETE /api/businesses/[id]` and UI controls missing) | Added `src/app/api/businesses/[id]/route.ts` (org-scoped, role-gated, rate-limited) and `src/components/ascend/business-card.tsx` | `src/lib/security/tenant-isolation.test.ts` + live CRUD E2E |
-| **Medium** | `assertResourceInOrg()` threw `500` on non-UUID resource IDs | Added strict UUID regex check before querying Supabase; returns `false` (`404`) | `src/lib/security/tenant-isolation.test.ts` |
-| **Medium** | CSV export in `ReportsExportButton` did not neutralize spreadsheet formula prefixes | Added `src/lib/finance/csv.ts` (`escapeCsvCell`, `buildFinancialReportCsv`) | `src/lib/finance/csv.test.ts` |
-| **Low** | `/about` returned `404` | Added `src/app/(public)/about/page.tsx` and linked in `NAV_LINKS` | Live `HTTP 200` verified |
+| **Stripe** | Implemented & tested (Test Mode) | API-key path: **Yes** · OAuth Connect: Needs `STRIPE_CONNECT_CLIENT_ID` | `STRIPE_CONNECT_CLIENT_ID` (OAuth only) |
+| **Plaid** | Implemented & tested (Sandbox) | **No** (needs Plaid prod/sandbox keys in Vercel) | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` |
+| **PayPal** | Implemented, awaiting credentials | Org REST creds at connect: **Yes** | Optional `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_API_BASE` |
+| **Shopify** | Implemented, awaiting credentials | Store Admin token path: **Yes** · OAuth: Needs app keys | `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` (OAuth only) |
+| **WooCommerce** | Implemented, awaiting credentials | **Yes** (org supplies store URL + REST keys at connect) | None |
+| **GitHub** | Implemented, awaiting credentials | PAT path: **Yes** · OAuth: Needs app keys | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (OAuth only) |
+| **Vercel** | Implemented, awaiting credentials | PAT path: **Yes** · OAuth: Needs app keys | `VERCEL_CLIENT_ID`, `VERCEL_CLIENT_SECRET` (OAuth only) |
+| **Supabase** | Implemented, awaiting credentials | **Yes** (org supplies management token or project URL+key) | None |
+| **OpenAI** | Implemented, awaiting credentials | **Yes** (org supplies API key at connect) | None |
+| **Anthropic** | Implemented, awaiting credentials | **Yes** (org supplies API key at connect) | None |
+| **QuickBooks** | Implemented, awaiting credentials | **No** (OAuth only) | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` |
+| **Google Workspace** | Implemented, awaiting credentials | **No** (OAuth only) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| **Notion** | Implemented, awaiting credentials | Internal secret path: **Yes** · OAuth: Needs app keys | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` (OAuth only) |
+
+**Currently connected in production:** None (0).
 
 ---
 
-## 4. Security & Reliability Findings
+## 5. Phase 4 — Complete Customer Launch Checklist
 
-### Verified Controls
-- **RLS Enabled Everywhere:** All **37** tables in `public` schema have `rowsecurity = true`. Internal tables (`stripe_webhook_events`, `integration_oauth_states`, `integration_webhook_events`) have RLS enabled with zero client policies (service-role only).
-- **Tenant Isolation:** Verified live across two separate customer accounts — foreign `x-organization-id` headers return `403`, and direct foreign resource mutations return `404`.
-- **Security Headers (Verified on `https://ascenddistributions.com`):**
-  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
-  - `Content-Security-Policy` configured
-  - `X-Frame-Options: DENY`
-  - `X-Content-Type-Options: nosniff`
-  - `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-- **Stripe Webhook Idempotency:** Implemented via `stripe_webhook_events` table and signature verification in `src/app/api/stripe/webhook/route.ts`.
-- **Rate Limiting:** Database-backed (`check_rate_limit` / `rate_limit_buckets`) applied to auth, org APIs, integrations, contact, and billing routes.
-
-### Remaining Security / Operational Gaps
-1. **Production Environment Variables (Vercel):**
-   - `CREDENTIALS_ENCRYPTION_KEY` is **not set** in Vercel Production (keeps marketplace credential storage safely disabled until set).
-   - `NEXT_PUBLIC_APP_URL` should be verified in Vercel Production as `https://ascenddistributions.com` (fallback in `/api/stripe/portal` is `http://localhost:3000`).
-   - `RESEND_FROM_EMAIL` and `CONTACT_EMAIL` should be confirmed in Vercel Production with a verified Resend sending domain (`ascenddistributions.com`).
-   - Live Stripe keys (`STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, price IDs) are present in Vercel Production; keep `ASCEND_ENABLE_LIVE_CHECKOUT` unset until Live billing checklist is approved.
-2. **CSP Hardening (Low/Medium):** Current CSP allows `'unsafe-inline'` and `'unsafe-eval'` for Next.js/Stripe compatibility; tighten with nonces post-launch.
-3. **Observability (Medium):** `platform_events` table logs internal events, but no external APM/error tracker (e.g., Sentry) is connected yet.
-4. **Legacy Music Routes (Low):** Legacy route files (`releases`, `payouts`, `royalties`, `upload`, `community`, `analytics`) still exist in `src/app/(dashboard)/` though removed from navigation.
-
----
-
-## 5. Database & Migration Status (006–013)
-
-Read-only schema audit against production Supabase (`xmlkztmaiiuqbfksunwb.supabase.co`) confirmed **all migrations 006 through 013 are already applied**:
-
-| Migration | Key Objects Verified in Production DB | Status |
+| Item | Status | Notes / Gap |
 |---|---|---|
-| `006_ascend_platform.sql` | `organizations`, `organization_members`, `businesses`, `ai_agents`, `software_applications`, `transactions`, `integration_providers`, `integration_connections`, `audit_logs`, `is_org_member()`, `org_role()` | **Applied** |
-| `007_security_invites_ratelimit.sql` | `organization_invitations`, `rate_limit_buckets`, `check_rate_limit()` | **Applied** |
-| `008_invite_aware_signup.sql` | `handle_new_user()` includes `organization_invitations` logic | **Applied** |
-| `009_saas_ops_platform.sql` | `account_requests`, `notification_preferences`, `platform_events` | **Applied** |
-| `010_launch_control.sql` | `data_export_artifacts`, `platform_admin_audit`, `promote_platform_admin()` | **Applied** |
-| `011_stripe_webhook_idempotency.sql` | `stripe_webhook_events` (RLS on, 0 client policies) | **Applied** |
-| `012_integration_oauth_sync.sql` | `integration_oauth_states`, `integration_connections` sync/health/error columns | **Applied** |
-| `013_plaid_bank_sync.sql` | `integration_linked_accounts`, `integration_webhook_events`, `transactions.external_id` / `integration_connection_id` | **Applied** |
-
-**Important Note:** `supabase_migrations.schema_migrations` has `0` rows (migrations were applied directly via SQL rather than `supabase db push`). **Do not re-run 001–013 blindly.**
-
-### Safe Production Migration Plan (For Any Future Schema Changes)
-1. **Backup first:** Take an on-demand Supabase database backup / point-in-time snapshot before any DDL change.
-2. **Baseline migration history (optional, requires approval):** Record `001`–`013` in `supabase_migrations.schema_migrations` without re-executing DDL.
-3. **Dry-run:** Test any new migration (`014+`) on a staging branch/clone first.
-4. **Rollback:** Every future migration must include an explicit down-script (e.g., `DROP TABLE IF EXISTS` / `ALTER TABLE DROP COLUMN` only for newly added objects; never destructive drops on customer tables without backup verification).
+| **Contact form & email delivery** | **Ready** | `/contact` (`HTTP 200`), rate-limited, fail-closed `503` if unconfigured; Resend domain `ascenddistributions.com` verified + controlled send `HTTP 200` |
+| **Password recovery** | **Blocked (Supabase)** | Code PKCE callback fixed (`/auth/callback?next=%2Freset-password`), **blocked until Supabase Site URL & Redirect URLs are updated from `localhost:3000`** |
+| **Onboarding** | **Ready** | `/dashboard/onboarding` + `POST /api/onboarding/complete` verified live (`200`) |
+| **Organization creation** | **Ready** | Auto-bootstrap + `GET/POST /api/organizations` + cross-org `403`/`404` isolation verified live |
+| **Business management** | **Ready** | Create, edit (`PATCH`), persistence, and delete (`DELETE`) verified live on `/dashboard/businesses` |
+| **Revenue & expense tracking** | **Ready** | `POST /api/transactions`, `/dashboard`, `/revenue`, `/expenses`, `/profit-loss` reflect real DB records (verified `$1,200` / `$350` / `$850` net) |
+| **Reports & CSV exports** | **Ready** | `/dashboard/reports` renders real YTD metrics; CSV export sanitized against formula injection |
+| **Subscription management** | **Blocked (Stripe Portal + Opt-in)** | Safe `503` gates active; needs Live Customer Portal config + approved `ASCEND_ENABLE_LIVE_CHECKOUT=true` |
+| **Team permissions** | **Ready** | Role checks (`owner`, `administrator`, `manager`, `viewer`) + Starter plan `403` gate verified live |
+| **Mobile usability** | **Ready** | Verified responsive homepage (`390×844`) and mobile navigation |
+| **Privacy Policy & Terms of Service** | **Missing (P0 Blocker)** | `/privacy` (`404`) and `/terms` (`404`) do not exist yet — requires real legal documents (intentionally not fabricated) |
+| **Support contact information** | **Partial (P1 Gap)** | `/contact` form exists, but `support@ascenddistributions.com` is not displayed publicly on `/contact` or in the footer |
 
 ---
 
-## 6. Integration Marketplace Readiness
+## 6. Database Migration Status (006–013)
 
-No production provider connections are currently active (`0` connected). Because `CREDENTIALS_ENCRYPTION_KEY` is not yet set in Vercel Production, connect flows safely fail closed (`503`).
-
-| Provider | Status Classification | Production Credentials / Action Required |
-|---|---|---|
-| **Stripe** | **Implemented and tested** (Test Mode API-key connect/sync/disconnect verified locally) | Set `CREDENTIALS_ENCRYPTION_KEY` in Vercel; optional `STRIPE_CONNECT_CLIENT_ID` for OAuth |
-| **Plaid** | **Implemented and tested** (Sandbox connect/sync 50 txns/disconnect verified locally) | Set `CREDENTIALS_ENCRYPTION_KEY`, `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` in Vercel |
-| **PayPal** | **Implemented, awaiting credentials** (3 unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; supply PayPal REST client ID/secret |
-| **Shopify** | **Implemented, awaiting credentials** (HMAC + domain unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; optional `SHOPIFY_API_KEY` + `SHOPIFY_API_SECRET` for OAuth (or store Admin token at connect) |
-| **WooCommerce** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; store URL + REST keys supplied per org at connect |
-| **GitHub** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; PAT at connect or `GITHUB_CLIENT_ID`/`SECRET` for OAuth |
-| **Vercel** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; PAT at connect or `VERCEL_CLIENT_ID`/`SECRET` for OAuth |
-| **Supabase** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; user management token or project URL+key at connect |
-| **OpenAI** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; org API key at connect |
-| **Anthropic** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; org API key at connect |
-| **QuickBooks** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`, `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` |
-| **Google Workspace** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| **Notion** | **Implemented, awaiting credentials** (unit tests passed) | Set `CREDENTIALS_ENCRYPTION_KEY`; internal secret at connect or `NOTION_CLIENT_ID`/`SECRET` |
-
-**Connected and successfully authenticated in production:** None (0).  
-**Not implemented:** None — all 13 catalog adapters are implemented in code, but none are live-enabled in production until `CREDENTIALS_ENCRYPTION_KEY` and provider credentials are configured.
+Read-only audit of production Supabase (`xmlkztmaiiuqbfksunwb.supabase.co`) confirmed **all migrations `006`–`013` are already applied** and **all 37 public tables have `rowsecurity = true`**. `supabase_migrations.schema_migrations` has `0` rows because migrations were applied via direct SQL — do not re-run `001`–`013`. Always take a Supabase backup before any future migration (`014+`).
 
 ---
 
-## 7. Production Deployment Status
+## 7. Exact Actions Requiring Your Approval
 
-- **Production URL:** https://ascenddistributions.com (`HTTP/2 200`, SSL valid)
-- **Vercel Project:** `ascend-distributions` (`landonb31` Hobby)
-- **Production Branch:** `main`
-- **Deployed Commits in This Validation Cycle:**
-  - `f40aabd` — Public `/about` page + navigation link
-  - `11a4157` — Billing API `503` safety gates, Settings UI gate, Business `PATCH`/`DELETE` API + UI, CSV injection sanitization
-  - Next commit (this report + `assertResourceInOrg` UUID guard + unit test)
-- **Automated Checks:** `npm test` (**23 files, 93 passed / 5 skipped**), `npx tsc --noEmit` (**0 errors**), `npm run build` (**72 routes, clean**).
+No production secrets, billing modes, DNS records, Supabase settings, or QA accounts were altered without approval:
 
----
-
-## 8. Remaining Blockers & Exact Actions Requiring Your Approval
-
-Nothing below was modified without your explicit approval:
-
-1. **Stripe Live Mode Activation (Requires Approval):**
-   - Verify Live Stripe products/prices (`$5`/`$20` Pro, `$10`/`$70` Business), Live webhook endpoint (`https://ascenddistributions.com/api/stripe/webhook`), and Stripe Customer Portal settings.
-   - Set `ASCEND_ENABLE_LIVE_CHECKOUT=true` in Vercel Production.
-   - Perform one controlled live-card checkout + immediate cancel/refund smoke test.
-2. **Production Environment Variables in Vercel (Requires Approval):**
-   - Set `NEXT_PUBLIC_APP_URL=https://ascenddistributions.com`
-   - Set `RESEND_FROM_EMAIL` (using verified `ascenddistributions.com` sender) & `CONTACT_EMAIL`
-   - Set `CREDENTIALS_ENCRYPTION_KEY` (32+ byte random key) when ready to turn on Integrations Marketplace
-   - Add any third-party OAuth/Plaid production secrets you wish to enable
-3. **DNS Optimization (Optional, Requires Approval):**
-   - Vercel Domains flags *"DNS Change Recommended"* on `ascenddistributions.com` / `www.ascenddistributions.com` (site works today with valid SSL; update DNS records only when you approve).
-4. **QA Account Cleanup (Optional, Requires Approval):**
-   - Remove the 4 disposable `qa-*@example.com` test accounts created during this validation pass (skipped per *"Do not delete production records"* rule).
-
----
-
-## 9. Prioritized Checklist Before Accepting Paying Customers
-
-1. **P0 — Verify Production Email & Auth URLs:** Confirm `NEXT_PUBLIC_APP_URL=https://ascenddistributions.com`, Supabase Auth Site URL & Redirect URLs (`https://ascenddistributions.com/**`), and verified Resend sender (`RESEND_FROM_EMAIL` / `CONTACT_EMAIL`) so signup codes, password resets, and team invites reliably reach customer inboxes.
-2. **P0 — Complete Live Stripe Checklist & Flip `ASCEND_ENABLE_LIVE_CHECKOUT=true`:** Confirm Live webhook delivery to `/api/stripe/webhook` with `stripe_webhook_events` idempotency, verify Customer Portal, and run one approved live checkout → cancel test.
-3. **P1 — Enable `CREDENTIALS_ENCRYPTION_KEY` in Vercel Production:** Store securely in Vercel Production + backup in password manager before allowing customers to connect Stripe/Plaid/API-key integrations.
-4. **P1 — Wire External Error Monitoring (Sentry or Vercel Log Drains):** Ensure production 500s and webhook failures alert immediately.
-5. **P2 — Add UI Edit/Delete Controls for Transactions, AI Agents, and Software:** API endpoints (`PATCH`/`DELETE`) already exist and are org-isolated; adding UI buttons brings them to parity with Businesses.
-6. **P2 — Clean Up Legacy Music Route Files & Apply Recommended Vercel DNS Update.**
+1. **P0 — Update Supabase Auth URL Configuration (Supabase Dashboard → Authentication → URL Configuration):**
+   - Set **Site URL** from `http://localhost:3000` → `https://ascenddistributions.com`
+   - Add **Redirect URLs**: `https://ascenddistributions.com/**` and `https://www.ascenddistributions.com/**`
+2. **P0 — Configure Stripe Live Customer Portal:**
+   - Stripe Dashboard (Live Mode) → Settings → Billing → Customer Portal → activate default configuration (allow payment method updates, invoice history, cancellation).
+   - Optionally rename Live products to `"ASCEND — Pro"` / `"ASCEND — Business"`.
+3. **P0 — Publish Legal Pages:**
+   - Provide approved **Privacy Policy** (`/privacy`) and **Terms of Service** (`/terms`) copy so we can publish both pages and link them in the footer and signup/pricing pages.
+4. **P1 — Verify/Set Vercel Production Environment Variables:**
+   - Confirm `NEXT_PUBLIC_APP_URL=https://ascenddistributions.com` and update `RESEND_FROM_EMAIL` display name to `ASCEND <noreply@ascenddistributions.com>`.
+   - Add `CREDENTIALS_ENCRYPTION_KEY` (32+ byte random key) when ready to enable Integrations Marketplace (plus any provider OAuth/Plaid keys you want active).
+   - Only after P0 items 1–3 are complete: set `ASCEND_ENABLE_LIVE_CHECKOUT=true` and authorize one controlled live-card checkout → cancel/refund smoke test.
+5. **P2 — Optional:** Approve cleanup of disposable `qa-*@example.com` validation accounts, add `support@ascenddistributions.com` visibly on `/contact` & footer, and optionally apply Vercel's recommended DNS update.

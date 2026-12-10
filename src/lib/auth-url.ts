@@ -11,8 +11,26 @@ export function getAuthRedirectBaseUrl() {
   return process.env.AUTH_REDIRECT_URL?.replace(/\/$/, "") || PRODUCTION_APP_URL;
 }
 
+/** Ensures auth redirects stay on-origin and cannot be abused as open redirects. */
+export function sanitizeAuthNextPath(
+  next: string | null | undefined,
+  fallback = "/dashboard"
+): string {
+  if (!next || typeof next !== "string") return fallback;
+  const trimmed = next.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    /[\r\n]/.test(trimmed)
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export function getAuthCallbackUrl(next = "/verify") {
-  const nextPath = next.startsWith("/") ? next : `/${next}`;
+  const nextPath = sanitizeAuthNextPath(next, "/verify");
   return `${getAuthRedirectBaseUrl()}/auth/callback?next=${encodeURIComponent(nextPath)}`;
 }
 
