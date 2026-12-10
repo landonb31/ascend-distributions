@@ -153,6 +153,9 @@ export async function enforceUsageLimit(
   return { ok: true };
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Never trust a client-supplied resource id without verifying org membership. */
 export async function assertResourceInOrg(
   supabase: SupabaseClient,
@@ -160,6 +163,10 @@ export async function assertResourceInOrg(
   resourceId: string,
   organizationId: string
 ) {
+  if (!UUID_RE.test(resourceId) || !UUID_RE.test(organizationId)) {
+    return false;
+  }
+
   const { data, error } = await supabase
     .from(table)
     .select("id, organization_id")

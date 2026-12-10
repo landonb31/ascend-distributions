@@ -16,6 +16,7 @@ describe("organization isolation", () => {
       "src/app/api/software/route.ts",
       "src/app/api/software/[id]/route.ts",
       "src/app/api/businesses/route.ts",
+      "src/app/api/businesses/[id]/route.ts",
       "src/app/api/onboarding/complete/route.ts",
     ];
 
@@ -63,5 +64,22 @@ describe("unauthorized access controls", () => {
       const source = readFileSync(path.join(process.cwd(), file), "utf8");
       expect(source).toMatch(/Unauthorized|getAuthContext/);
     }
+  });
+
+  it("assertResourceInOrg rejects non-UUID resource or organization ids safely", async () => {
+    const { assertResourceInOrg } = await import("./org-context");
+    const fakeSupabase = {
+      from() {
+        throw new Error("Should not query database for non-UUID input");
+      },
+    } as never;
+    expect(
+      await assertResourceInOrg(
+        fakeSupabase,
+        "transactions",
+        "not-a-uuid",
+        "00000000-0000-0000-0000-000000000001"
+      )
+    ).toBe(false);
   });
 });
